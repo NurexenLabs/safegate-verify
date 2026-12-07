@@ -139,6 +139,11 @@ node verify.js document.json --demo
 node test-negative.js
 ```
 
+**No document to hand?** Start with `node test-negative.js`. It builds a
+complete document from scratch with a key it generates, so you can watch the
+verifier accept a good one and reject a tampered one without needing anything
+from us.
+
 ### Sample output
 
 ```
@@ -249,8 +254,9 @@ https://pay.safegatelabs.xyz/.well-known/safegate-keys.json
 ```
 
 and compares `sha256(SPKI DER)` fingerprints. The registry location is also
-published in SafeGate's x402 discovery document at `/.well-known/x402.json`,
-under `keys`, together with the expected `publicKeySha256`. Pin that fingerprint
+published in SafeGate's x402 discovery document at
+`https://pay.safegatelabs.xyz/.well-known/x402.json`, under `keys`, together
+with the expected `publicKeySha256`. Pin that fingerprint
 on your side, once, and you no longer depend on the registry being honest on any
 later day.
 
@@ -497,6 +503,11 @@ node verify.js belge.json --demo
 node test-negative.js
 ```
 
+**Elinde belge yok mu?** `node test-negative.js` ile başla. Kendi ürettiği bir
+anahtarla sıfırdan tam bir belge kuruyor, yani bizden hiçbir şey almadan
+doğrulayıcının sağlam belgeyi kabul edip oynanmış belgeyi reddettiğini
+görebilirsin.
+
 ## Nasıl çalışıyor
 
 Dört katman, her biri tek tek kontrol edilebilir.
@@ -540,8 +551,9 @@ https://pay.safegatelabs.xyz/.well-known/safegate-keys.json
 ```
 
 sonra `sha256(SPKI DER)` parmak izlerini karşılaştırıyor. Kütüğün adresi
-SafeGate'in x402 keşif belgesinde, `/.well-known/x402.json` içinde `keys`
-altında, beklenen `publicKeySha256` ile birlikte yayınlanıyor. O parmak izini
+SafeGate'in x402 keşif belgesinde,
+`https://pay.safegatelabs.xyz/.well-known/x402.json` içinde `keys` altında,
+beklenen `publicKeySha256` ile birlikte yayınlanıyor. O parmak izini
 kendi tarafında bir kez sabitlersen, sonraki günlerde kütüğün dürüst olmasına
 bağımlı kalmazsın.
 

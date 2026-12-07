@@ -602,5 +602,12 @@ function bitir() {
     console.log("  Every case behaved as it must.");
     process.exitCode = 0;
   }
-  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
+  /* fs.rmSync arrived in Node 14.14. On anything older this used to throw
+   * into the empty catch below, which left the temp directory behind in
+   * silence. The README says Node 14 works, so make that true rather
+   * than nearly true. */
+  try {
+    if (typeof fs.rmSync === "function") fs.rmSync(TMP, { recursive: true, force: true });
+    else fs.rmdirSync(TMP, { recursive: true });
+  } catch (e) {}
 }
