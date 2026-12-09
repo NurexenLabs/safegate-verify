@@ -515,9 +515,84 @@ async function main() {
   try { doc = JSON.parse(fs.readFileSync(file, "utf8")); }
   catch (e) { console.error("Could not read " + file + ": " + e.message); process.exitCode = 2; return; }
 
-  /* A SafeGate response may be wrapped by whatever saved it. */
-  if (doc && !doc.commerce_proof && doc.yanit && doc.yanit.commerce_proof) doc = doc.yanit;
-  if (doc && !doc.commerce_proof && doc.response && doc.response.commerce_proof) doc = doc.response;
+  /* -------------------------------------------------------------------
+   * One document, chosen without guessing.
+   *
+   * A SafeGate response may arrive bare or wrapped by whatever saved it,
+   * and both shapes are published:
+   *
+   *   pay.safegatelabs.xyz/sample-commerceproof.json    bare
+   *   pay.safegatelabs.xyz/sample-verify-request.json   {"proof": ...}
+   *
+   * The earlier version of this block took the first wrapper that
+   * happened to contain a commerce_proof and carried on. Two things were
+   * wrong with that. A file holding two different documents had one of
+   * them silently ignored, so the verdict referred to a document the
+   * reader had no way to identify from the output. And a wrapper with no
+   * commerce_proof inside was stepped over as if it were not there,
+   * which let the tool check something other than what the file is
+   * about. Both are the same mistake: choosing on the reader's behalf
+   * and not saying so.
+   *
+   * The paid gate behind this tool refuses ambiguous input on purpose:
+   * it takes exactly one of proof or payment and answers 400
+   * AMBIGUOUS_INPUT otherwise. A verifier has no business being looser
+   * about its own input than the service it verifies. So: exactly one
+   * candidate, or nothing is verified and the exit code says the input
+   * was the problem.
+   *
+   * Note the deliberate consequence: a document that carries a
+   * commerce_proof of its own AND a wrapper key is refused rather than
+   * resolved. No published SafeGate document does that, and measurement
+   * says so rather than assumption. The bare sample's fourteen
+   * top-level keys contain none of these names, and the wrapped
+   * sample's inner document contains none of them either.
+   * ----------------------------------------------------------------- */
+  const WRAPPER_KEYS = ["proof", "yanit", "response"];
+  const candidates = [];
+  if (doc && typeof doc === "object" && !Array.isArray(doc)) {
+    if (Object.prototype.hasOwnProperty.call(doc, "commerce_proof"))
+      candidates.push({ where: "the document itself", doc: doc, usable: true });
+    for (const k of WRAPPER_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(doc, k)) continue;
+      const v = doc[k];
+      const isObject = v !== null && typeof v === "object" && !Array.isArray(v);
+      candidates.push({
+        where: "the \"" + k + "\" wrapper",
+        doc: isObject ? v : null,
+        usable: isObject && Object.prototype.hasOwnProperty.call(v, "commerce_proof")
+      });
+    }
+  }
+
+  if (candidates.length > 1) {
+    console.error("");
+    console.error("This file carries more than one document candidate:");
+    for (const c of candidates)
+      console.error("  " + c.where + (c.usable ? "" : "   (nothing verifiable inside it)"));
+    console.error("");
+    console.error("Separate them and run again, naming the one you mean. This tool");
+    console.error("will not choose for you: whichever it picked, the verdict would");
+    console.error("refer to a document you did not name, and nothing in the output");
+    console.error("would tell you which one it was.");
+    console.error("");
+    process.exitCode = 2;
+    return;
+  }
+
+  if (candidates.length === 1 && candidates[0].where !== "the document itself") {
+    if (!candidates[0].usable) {
+      console.error("");
+      console.error("This file has " + candidates[0].where + ", but there is no");
+      console.error("commerce_proof inside it, so there is nothing here to verify.");
+      console.error("Nothing else in the file is checked instead, on purpose: the");
+      console.error("wrapper says what the file is meant to contain.");
+      console.error("");
+      process.exitCode = 2;
+      return;
+    }
+    doc = candidates[0].doc;
+  }
 
   console.log("");
   console.log("=====================================================================");

@@ -560,7 +560,115 @@ srv.stdout.on("data", d => {
   bitir();
 });
 
+/* ---------------------------------------------------------------------
+ * Which document is being verified.
+ *
+ * A saved response may be bare or nested under proof, yanit or response.
+ * One wrapper is unwrapped. Anything ambiguous is refused rather than
+ * resolved, and refused with exit 2, because an ambiguous file is a
+ * problem with the input and not a verdict about a document.
+ *
+ * These scenarios exist because the earlier block chose silently. The
+ * published sample at pay.safegatelabs.xyz/sample-verify-request.json is
+ * wrapped as {"proof": ...}, so the accept cases are not hypothetical:
+ * without them a stranger using SafeGate's own sample is told their
+ * document is bad.
+ * ------------------------------------------------------------------- */
+function sarmal(ad, outer, beklenen) {
+  const f = path.join(TMP, "wrap-" + Math.random().toString(36).slice(2) + ".json");
+  fs.writeFileSync(f, JSON.stringify(outer, null, 2));
+  const r = spawnSync(process.execPath, [VERIFY, f, "--no-registry"],
+    { encoding: "utf8", timeout: 60000 });
+  const ok = (r.status === beklenen);
+  const etiket = beklenen === 0 ? "ACCEPTED" : (beklenen === 2 ? "EXIT 2  " : "REJECTED");
+  if (ok) { pass++; console.log("  " + etiket + " (correct)  " + ad); }
+  else {
+    fail++; failures.push(ad);
+    console.log("  EXIT " + r.status + "   (WRONG)    " + ad +
+      "   expected " + beklenen);
+  }
+}
+
+/* Mutates assurance everywhere it appears and re-signs, so the document
+ * is genuinely signed rather than tampered: the point of these two cases
+ * is the policy, not the signature. */
+function seviyeli(level, commerceVerified, independentlyValidated) {
+  const d = JSON.parse(JSON.stringify(BASE));
+  const a = { level: level, commerce_verified: commerceVerified,
+    independently_validated: independentlyValidated,
+    limitation: "Synthetic document used to pin the current assurance policy." };
+  d.assurance = JSON.parse(JSON.stringify(a));
+  d.evidence_result.assurance = JSON.parse(JSON.stringify(a));
+  d.commerce_proof.payload.assurance = JSON.parse(JSON.stringify(a));
+  d.commerce_proof.payload.commerce_verified = commerceVerified;
+  d.proof_verification.assurance_level = level;
+  d.proof_verification.commerce_verified = commerceVerified;
+  d.proof_verification.independently_validated = independentlyValidated;
+  d.commerce_proof.payload.execution.response_hash =
+    sha256(canonicalJson(d.evidence_result));
+  d.commerce_proof.signing_statement.payload_sha256 =
+    sha256(canonicalJson(d.commerce_proof.payload));
+  d.commerce_proof.signature_base64 = crypto.sign(null,
+    Buffer.from(canonicalJson(d.commerce_proof.signing_statement), "utf8"),
+    keyPair.privateKey).toString("base64");
+  return d;
+}
+
+function sarmalTestleri() {
+  console.log("");
+  console.log("---------------------------------------------------------------------");
+  console.log(" WHICH DOCUMENT  (wrappers, and refusing to guess)");
+  console.log("---------------------------------------------------------------------");
+
+  const OTEKI = JSON.parse(JSON.stringify(BASE));
+  OTEKI.request_id = "SG-A-DIFFERENT-DOCUMENT";
+  OTEKI.evidence_result.request_id = "SG-A-DIFFERENT-DOCUMENT";
+  OTEKI.commerce_proof.payload.execution.response_hash =
+    sha256(canonicalJson(OTEKI.evidence_result));
+  OTEKI.commerce_proof.signing_statement.payload_sha256 =
+    sha256(canonicalJson(OTEKI.commerce_proof.payload));
+  OTEKI.commerce_proof.signature_base64 = crypto.sign(null,
+    Buffer.from(canonicalJson(OTEKI.commerce_proof.signing_statement), "utf8"),
+    keyPair.privateKey).toString("base64");
+
+  sarmal("the document on its own, no wrapper", BASE, 0);
+  sarmal("nested under proof, the shape of the published sample",
+    { proof: BASE }, 0);
+  sarmal("nested under yanit", { yanit: BASE }, 0);
+  sarmal("nested under response", { response: BASE }, 0);
+
+  sarmal("two different documents in one file, proof and response",
+    { proof: BASE, response: OTEKI }, 2);
+  sarmal("the same document under two wrappers is still ambiguous",
+    { proof: BASE, yanit: BASE }, 2);
+  sarmal("a document of its own plus a proof wrapper",
+    Object.assign(JSON.parse(JSON.stringify(BASE)), { proof: OTEKI }), 2);
+  sarmal("a proof wrapper with nothing verifiable inside",
+    { proof: {} }, 2);
+  sarmal("a proof wrapper that is not an object at all",
+    { proof: "this is not a document" }, 2);
+  sarmal("a proof wrapper set to null", { proof: null }, 2);
+  sarmal("an empty wrapper next to a usable one is still ambiguous",
+    { proof: BASE, response: {} }, 2);
+
+  console.log("");
+  console.log("---------------------------------------------------------------------");
+  console.log(" ASSURANCE POLICY AS PUBLISHED TODAY");
+  console.log("---------------------------------------------------------------------");
+  console.log("  pay.safegatelabs.xyz/api/health publishes assurance_ceiling OBSERVED");
+  console.log("  and skill.md states commerce_verified is always false.");
+  console.log("  These two cases pin that policy so it cannot be loosened by accident.");
+
+  sarmal("a genuinely signed VALIDATED document is not a full pass",
+    seviyeli("VALIDATED", false, true), 1);
+  sarmal("a genuinely signed THIRD_PARTY_ATTESTED document claiming " +
+    "commerce_verified is not a full pass",
+    seviyeli("THIRD_PARTY_ATTESTED", true, true), 1);
+}
+
 function bitir() {
+  sarmalTestleri();
+
   console.log("");
   console.log("---------------------------------------------------------------------");
   console.log(" MALFORMED INPUT");

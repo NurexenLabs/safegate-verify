@@ -139,10 +139,32 @@ node verify.js document.json --demo
 node test-negative.js
 ```
 
-**No document to hand?** Start with `node test-negative.js`. It builds a
-complete document from scratch with a key it generates, so you can watch the
-verifier accept a good one and reject a tampered one without needing anything
-from us.
+**No document to hand?** Two ways, and you do not have to trust either one to
+use it.
+
+A real document SafeGate publishes, so you can check something that was
+actually issued:
+
+```bash
+# the document on its own
+curl -s https://pay.safegatelabs.xyz/sample-commerceproof.json -o sample.json
+node verify.js sample.json
+
+# the same document wrapped as a request body, which is the shape an
+# integrator sees. Both shapes are accepted.
+curl -s https://pay.safegatelabs.xyz/sample-verify-request.json -o request.json
+node verify.js request.json
+```
+
+Or no download at all: `node test-negative.js` builds a complete document from
+scratch with a key it generates, so you can watch the verifier accept a good
+one and reject a tampered one without needing anything from us.
+
+**On wrappers.** A saved response is sometimes nested under `proof`, `yanit` or
+`response`. One such wrapper is unwrapped and verified. More than one candidate
+in the same file, or a wrapper with no `commerce_proof` inside it, is refused
+with exit code 2 rather than resolved: if the tool chose for you, the verdict
+would refer to a document you did not name and the output would not say which.
 
 ### Sample output
 
@@ -503,10 +525,33 @@ node verify.js belge.json --demo
 node test-negative.js
 ```
 
-**Elinde belge yok mu?** `node test-negative.js` ile başla. Kendi ürettiği bir
-anahtarla sıfırdan tam bir belge kuruyor, yani bizden hiçbir şey almadan
-doğrulayıcının sağlam belgeyi kabul edip oynanmış belgeyi reddettiğini
-görebilirsin.
+**Elinde belge yok mu?** İki yol var, ve ikisini kullanmak için ikisine de
+güvenmen gerekmiyor.
+
+SafeGate'in yayınladığı gerçek bir belge, yani gerçekten düzenlenmiş bir şeyi
+kontrol edebilirsin:
+
+```bash
+# belgenin kendisi
+curl -s https://pay.safegatelabs.xyz/sample-commerceproof.json -o ornek.json
+node verify.js ornek.json
+
+# aynı belgenin istek gövdesi hali, entegre edenin gördüğü biçim.
+# İki biçim de kabul edilir.
+curl -s https://pay.safegatelabs.xyz/sample-verify-request.json -o istek.json
+node verify.js istek.json
+```
+
+Ya da hiç indirmeden: `node test-negative.js` kendi ürettiği bir anahtarla
+sıfırdan tam bir belge kuruyor, yani bizden hiçbir şey almadan doğrulayıcının
+sağlam belgeyi kabul edip oynanmış belgeyi reddettiğini görebilirsin.
+
+**Sarmal hakkında.** Kaydedilmiş bir cevap bazen `proof`, `yanit` veya
+`response` altında duruyor. Böyle bir sarmal açılır ve içindeki belge
+doğrulanır. Aynı dosyada birden fazla aday bulunması, ya da içinde
+`commerce_proof` olmayan bir sarmal, çözülmez: 2 çıkış koduyla reddedilir.
+Çünkü araç senin yerine seçerse, verdiği hüküm senin adını vermediğin bir
+belgeye ait olur ve çıktıda hangisi olduğu yazmaz.
 
 ## Nasıl çalışıyor
 
